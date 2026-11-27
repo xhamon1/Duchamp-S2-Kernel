@@ -261,15 +261,7 @@ jobs:
         working-directory: ${{ env.KDIR }}
         run: |
           {
-            echo CONFIG_TCP_CONG_BBR=y
-            echo CONFIG_DEFAULT_BBR=y
-            echo CONFIG_NET_SCH_FQ=y
-          } >> arch/arm64/configs/gki_defconfig
-
-      - name: Add BBR
-        working-directory: ${{ env.KDIR }}
-        run: |
-          {
+            echo CONFIG_TCP_CONG_ADVANCED=y
             echo CONFIG_TCP_CONG_BBR=y
             echo CONFIG_DEFAULT_BBR=y
             echo CONFIG_NET_SCH_FQ=y
