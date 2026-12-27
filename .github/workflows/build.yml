@@ -9,6 +9,9 @@ on:
       kernel_dir:
         description: GKI source folder
         default: kernel-6.1
+      kernel_branch:
+        description: Kernel source branch (lineage-23.2 = 6.1.134, lineage-24.0 = 6.1.176)
+        default: lineage-23.2
       root_manager:
         description: Root manager
         type: choice
@@ -100,6 +103,8 @@ jobs:
             -b common-android14-6.1-lts --depth=1 --no-repo-verify
           git clone --depth=1 -b "${{ inputs.manifest_branch }}" \
             https://github.com/mt6897-devs/kernel_manifest .repo/local_manifests
+          sed -i 's/revision="lineage-[0-9.]*"/revision="${{ inputs.kernel_branch }}"/' .repo/local_manifests/local_manifest.xml
+          grep -c 'revision="${{ inputs.kernel_branch }}"' .repo/local_manifests/local_manifest.xml
           repo sync -c -j8 --no-tags --no-clone-bundle --fail-fast
           ls
           test -d "$KDIR" || { echo "::error::${{ inputs.kernel_dir }} not found"; exit 1; }
@@ -370,7 +375,7 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Kernel | $kv.$kp.$ks${{ inputs.localversion }} |"
-            echo "| Source | mt6897-devs/kernel_manifest, ${{ inputs.manifest_branch }} |"
+            echo "| Source | mt6897-devs/kernel_manifest, ${{ inputs.manifest_branch }}, kernel branch ${{ inputs.kernel_branch }} |"
             echo "| Device config | ${{ inputs.defconfig_overlays }} |"
             echo "| Root manager | $mgr $MGR_VER |"
             echo "| SUSFS | ${{ inputs.susfs_branch }}, $SUSFS_REV, logging $lg |"
