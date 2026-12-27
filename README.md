@@ -11,7 +11,7 @@ There are two variants, each in its own repo. They share the same base, and S2 a
 | | S1 | S2 |
 |---|---|---|
 | Kernel release suffix | `-Duchamp-S1` | `-Duchamp-S2` |
-| Base source | mt6897-devs `lineage-23.2` | Same |
+| Base source | mt6897-devs, selectable branch (see Kernel source) | Same |
 | Root manager (selectable) | KernelSU-Next or BakaSU | Same |
 | SUSFS and NoMount | Built in | Same |
 | TCP congestion control | CUBIC (stock default) | **BBR** (default) |
@@ -22,7 +22,7 @@ There are two variants, each in its own repo. They share the same base, and S2 a
 - **Choose S1** if you want the smallest set of changes from the ROM kernel.
 - **Choose S2** if you also want BBR, the extra qdiscs and the rtmutex security fix. BBR and the qdiscs only affect networking. They do not change CPU or GPU performance or temperature.
 
-The rtmutex bug is fixed upstream in Linux 6.1.175. The mt6897-devs source is 6.1.134, so it is affected. The S2 patch applies the same change to `remove_waiter()` in `kernel/locking/rtmutex.c`. It uses plain lock calls instead of the `scoped_guard` helper from the upstream stable commit. I compared it with the upstream 6.1.175 code; I have not been able to confirm on a device that the bug can no longer be triggered.
+The rtmutex bug is fixed upstream in Linux 6.1.175. The `lineage-23.2` source is 6.1.134, so it is affected. The `lineage-24.0` source is 6.1.176 and already contains the fix, so on that branch the S2 step changes nothing. The S2 patch applies the same change to `remove_waiter()` in `kernel/locking/rtmutex.c`. It uses plain lock calls instead of the `scoped_guard` helper from the upstream stable commit. I compared it with the upstream 6.1.175 code; I have not been able to confirm on a device that the bug can no longer be triggered.
 
 ## Why this kernel exists
 
@@ -30,11 +30,24 @@ Every AOSP custom ROM for duchamp ships the kernel from `mt6897-devs`. That kern
 
 This project builds the kernel from the same base as the ROM and adds only the needed features, with as few changes as possible and an open build process, so every change can be inspected and reproduced.
 
+## Kernel source
+
+The workflow can build either of two source branches of the mt6897-devs kernel. Pick one with the `kernel_branch` input.
+
+| `kernel_branch` | Kernel version | Notes |
+|---|---|---|
+| `lineage-23.2` (default) | 6.1.134 | The kernel the ROMs used earlier. This is the branch I tested the most. |
+| `lineage-24.0` | 6.1.176 | The kernel the ROMs use now. The prebuilt repo [device_xiaomi_duchamp-kernel](https://github.com/mt6897-devs/device_xiaomi_duchamp-kernel) was last updated on 2026-12-17 with `6.1.176-android14-11-gacd08b0dc7d7`. |
+
+The input replaces the branch of the kernel, device modules, MediaTek modules and Bazel rules projects in the `kernel_manifest` local manifest. The manifest repo itself has no `lineage-24.0` branch, so `manifest_branch` stays `lineage-23.2`.
+
+The `lineage-24.0` branch moves on. Its latest commit can be newer than the one the prebuilt kernel was built from (`acd08b0dc7d7`), so a build is not guaranteed to be identical to the ROM kernel. The SUSFS, KernelSU-Next, BakaSU and NoMount patches were written against older sources. The workflow stops if the SUSFS patch does not apply, but I have not built the `lineage-24.0` branch yet. This project only replaces `Image` and keeps the ROM's vendor modules, so a `lineage-24.0` build needs a ROM version that ships modules built for 6.1.176. On an older ROM the modules may fail to load.
+
 ## What is in it
 
 | Component | Source |
 |---|---|
-| Kernel source (GKI 6.1 and MediaTek modules) | `mt6897-devs/kernel_manifest`, branch `lineage-23.2` |
+| Kernel source (GKI 6.1 and MediaTek modules) | `mt6897-devs/kernel_manifest`, kernel branch `lineage-23.2` or `lineage-24.0` |
 | Root manager (selectable) | [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) (`pershoot` fork, branch `dev-susfs`) or [BakaSU](https://github.com/Baka-SU/BakaSU) (SUSFS inline hook mode) |
 | Hiding | [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) (`gki-android14-6.1`) |
 | Path redirection | [NoMount](https://github.com/maxsteeel/nomount) (branch `dev`) |
@@ -48,7 +61,7 @@ Build settings:
 
 ## Differences from the mt6897-devs kernel
 
-Comparing `/proc/config.gz` of this kernel (KernelSU-Next build) with the mt6897-devs kernel shows **16 differing options out of about 7,000**:
+Comparing `/proc/config.gz` of this kernel (KernelSU-Next build, `lineage-23.2`) with the mt6897-devs kernel shows **16 differing options out of about 7,000**:
 
 - 14 intended additions: `CONFIG_KSU`, `CONFIG_KSU_MULTI_MANAGER_SUPPORT`, `CONFIG_KSU_FULL_NAME_FORMAT`, the `CONFIG_KSU_SUSFS_*` options and `CONFIG_NOMOUNT`.
 - `CONFIG_LOCALVERSION="-Duchamp-S2"` (empty in the mt6897-devs kernel).
@@ -58,7 +71,7 @@ Comparing `/proc/config.gz` of this kernel (KernelSU-Next build) with the mt6897
 This comparison was made on the S1 config. It is a config comparison, not a binary one. The kernel is built from the same sources and config overlay as the mt6897-devs kernel, but it is not a bit-for-bit copy of the maintainer's prebuilt binary (the compiler, the `kernel_device_modules` commit and the build time can differ). More details:
 
 - Xiaomi and duchamp-specific options come from the device overlay `kernel_device_modules-6.1/kernel/configs/duchamp.config`. The ROM build applies it, and so does this workflow (`defconfig_overlays`). Checked on device: `MI_DISP_LHBM=y`, `MI_DISP_VDO_AOD=y`, `UFSFEATURE=y`, `XIAOMI_FINGERPRINT=m`.
-- The GKI source commit matches the mt6897-devs kernel (`g606f36c019fa` in AOSP ROMs on Duchamp). The mt6897-devs kernel has no `-dirty` suffix. This one does because of the added patches. The `kernel_device_modules` commit follows the branch at build time and was not compared.
+- On `lineage-23.2`, the GKI source commit matches the mt6897-devs kernel (`g606f36c019fa` in AOSP ROMs on Duchamp). The mt6897-devs kernel has no `-dirty` suffix. This one does because of the added patches. The `kernel_device_modules` commit follows the branch at build time and was not compared.
 - With an LKM root alone on the mt6897-devs kernel, the manager shows no SUSFS. SUSFS can be added there with an LKM module; see the comparison below.
 
 Test the related features (fingerprint, AOD, touch, audio, charging) after flashing.
@@ -113,6 +126,7 @@ The workflow needs **Settings → Actions → General → Workflow permissions �
 | Input | Purpose | Default |
 |---|---|---|
 | `manifest_branch` | Branch of `mt6897-devs/kernel_manifest` | `lineage-23.2` |
+| `kernel_branch` | Source branch of the kernel, device modules, MediaTek modules and Bazel rules: `lineage-23.2` (6.1.134) or `lineage-24.0` (6.1.176) | `lineage-23.2` |
 | `kernel_dir` | GKI source folder after sync | `kernel-6.1` |
 | `root_manager` | `kernelsu-next` or `bakasu`. Selects which root solution is built in | `kernelsu-next` |
 | `bakasu_branch`, `bakasu_commit` | [BakaSU](https://github.com/Baka-SU/BakaSU) source (only for `bakasu`; empty commit = latest) | `main`, empty |
