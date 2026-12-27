@@ -110,6 +110,7 @@ jobs:
           sed -i 's/revision="lineage-[0-9.]*"/revision="${{ inputs.kernel_branch }}"/' .repo/local_manifests/local_manifest.xml
           grep -c 'revision="${{ inputs.kernel_branch }}"' .repo/local_manifests/local_manifest.xml
           repo sync -c -j8 --no-tags --no-clone-bundle --fail-fast
+          [ -e BUILD ] || [ -e BUILD.bazel ] || ln -s build/bazel_mgk_rules/BUILD.bazel BUILD
           ls
           test -d "$KDIR" || { echo "::error::${{ inputs.kernel_dir }} not found"; exit 1; }
           test -f kernel_device_modules-6.1/build.sh || { echo "::error::build.sh not found"; exit 1; }
