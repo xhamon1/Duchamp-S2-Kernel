@@ -80,6 +80,7 @@ jobs:
     env:
       KROOT: /mnt/kernel
       KDIR: /mnt/kernel/${{ inputs.kernel_dir }}
+      FRAG: /mnt/kernel/s_config/fragment
     steps:
       - uses: actions/checkout@v4
 
@@ -111,6 +112,9 @@ jobs:
           grep -c 'revision="${{ inputs.kernel_branch }}"' .repo/local_manifests/local_manifest.xml
           repo sync -c -j8 --no-tags --no-clone-bundle --fail-fast
           [ -e BUILD ] || [ -e BUILD.bazel ] || ln -s build/bazel_mgk_rules/BUILD.bazel BUILD
+          mkdir -p s_config
+          echo 'exports_files(["fragment"])' > s_config/BUILD.bazel
+          : > "$FRAG"
           ls
           test -d "$KDIR" || { echo "::error::${{ inputs.kernel_dir }} not found"; exit 1; }
           test -f kernel_device_modules-6.1/build.sh || { echo "::error::build.sh not found"; exit 1; }
@@ -199,18 +203,17 @@ jobs:
           ln -sfn ../KernelSU-Next/kernel drivers/kernelsu
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           sed -i '$i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
-          log=n; [ "${{ inputs.susfs_log }}" = "true" ] && log=y
           {
             echo CONFIG_KSU=y
             echo CONFIG_KSU_SUSFS=y
-            echo CONFIG_KSU_SUSFS_ENABLE_LOG=$log
+            if [ "${{ inputs.susfs_log }}" = "true" ]; then echo CONFIG_KSU_SUSFS_ENABLE_LOG=y; else echo "# CONFIG_KSU_SUSFS_ENABLE_LOG is not set"; fi
             echo CONFIG_KPROBES=y
             echo CONFIG_KPROBE_EVENTS=y
-            echo CONFIG_KSU_SAMSUNG_KDP=n
-            echo CONFIG_KSU_SAMSUNG_RKP=n
-            echo CONFIG_KSU_SAMSUNG_DEFEX=n
-            echo CONFIG_KSU_SAMSUNG_NO_PATCH_TEXT=n
-          } >> arch/arm64/configs/gki_defconfig
+            echo "# CONFIG_KSU_SAMSUNG_KDP is not set"
+            echo "# CONFIG_KSU_SAMSUNG_RKP is not set"
+            echo "# CONFIG_KSU_SAMSUNG_DEFEX is not set"
+            echo "# CONFIG_KSU_SAMSUNG_NO_PATCH_TEXT is not set"
+          } >> "$FRAG"
 
       - name: Add BakaSU
         if: ${{ inputs.root_manager == 'bakasu' }}
@@ -241,31 +244,30 @@ jobs:
           ln -sfn ../BakaSU/kernel drivers/kernelsu
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           sed -i '$i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
-          log=n; [ "${{ inputs.susfs_log }}" = "true" ] && log=y
           {
             echo CONFIG_KSU=y
             echo CONFIG_KSU_SUSFS=y
-            echo CONFIG_KSU_SUSFS_ENABLE_LOG=$log
-          } >> arch/arm64/configs/gki_defconfig
+            if [ "${{ inputs.susfs_log }}" = "true" ]; then echo CONFIG_KSU_SUSFS_ENABLE_LOG=y; else echo "# CONFIG_KSU_SUSFS_ENABLE_LOG is not set"; fi
+          } >> "$FRAG"
 
       - name: Add NoMount
         if: ${{ inputs.nomount_builtin }}
         working-directory: ${{ env.KDIR }}
         run: |
           curl -fsSL https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh | bash -s dev
-          echo 'CONFIG_NOMOUNT=y' >> arch/arm64/configs/gki_defconfig
+          echo CONFIG_NOMOUNT=y >> "$FRAG"
           ls fs/nomount
 
       - name: Disable module signing
         working-directory: ${{ env.KROOT }}
         run: |
           echo 'CONFIG_MODULE_SIG_ALL=n' >> kernel_device_modules-6.1/arch/arm64/configs/mgk_64_k61_defconfig
-          echo 'CONFIG_MODULE_SIG_ALL=n' >> kernel-6.1/arch/arm64/configs/gki_defconfig
+          echo '# CONFIG_MODULE_SIG_ALL is not set' >> "$FRAG"
 
       - name: Set kernel name
         if: ${{ inputs.localversion != '' }}
         working-directory: ${{ env.KDIR }}
-        run: echo 'CONFIG_LOCALVERSION="${{ inputs.localversion }}"' >> arch/arm64/configs/gki_defconfig
+        run: echo 'CONFIG_LOCALVERSION="${{ inputs.localversion }}"' >> "$FRAG"
 
       - name: Fix rtmutex
         working-directory: ${{ env.KDIR }}
@@ -300,15 +302,15 @@ jobs:
         run: |
           {
             echo CONFIG_TCP_CONG_ADVANCED=y
-            echo CONFIG_TCP_CONG_BIC=n
-            echo CONFIG_TCP_CONG_HTCP=n
-            echo CONFIG_TCP_CONG_WESTWOOD=n
+            echo "# CONFIG_TCP_CONG_BIC is not set"
+            echo "# CONFIG_TCP_CONG_HTCP is not set"
+            echo "# CONFIG_TCP_CONG_WESTWOOD is not set"
             echo CONFIG_TCP_CONG_BBR=y
             echo CONFIG_DEFAULT_BBR=y
             echo CONFIG_NET_SCH_FQ=y
             echo CONFIG_NET_SCH_FQ_CODEL=y
             echo CONFIG_NET_SCH_CAKE=y
-          } >> arch/arm64/configs/gki_defconfig
+          } >> "$FRAG"
 
       - name: Build
         working-directory: ${{ env.KROOT }}
@@ -318,6 +320,7 @@ jobs:
           tools/bazel --output_user_root="$KROOT/out" --output_base="$KROOT/out/bazel/output_base" \
             build --experimental_writable_outputs --config=stamp \
             --//build/bazel_mgk_rules:kernel_version=6.1 --lto=${{ inputs.lto }} \
+            --defconfig_fragment=//s_config:fragment \
             //kernel_device_modules-6.1:mgk_64_k61_kernel_aarch64.user
 
       - name: Check config
